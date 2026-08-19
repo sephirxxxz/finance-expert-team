@@ -4,7 +4,9 @@ __pycache__/
 *.pyo
 .DS_Store
 data/cache/
-reports/output/
+reports/
+data/
+*.html
 .venv/
 venv/
 dist/

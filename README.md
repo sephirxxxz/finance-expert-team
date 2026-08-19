@@ -2,115 +2,154 @@
 
 # Finance Expert Team
 
-**Multi-agent AI stock analysis — zero LLM API cost.**
+**多智能体股票研究与组合辅助系统**
 
-[![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=flat-square&logo=python&logoColor=white)](https://python.org)
-[![Version](https://img.shields.io/badge/Version-v1.6-F59E0B?style=flat-square)](CHANGELOG.md)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![License](https://img.shields.io/badge/License-MIT-22C55E?style=flat-square)](LICENSE)
 
-*Built by [@sephirx_li](https://x.com/sephirx_li)*
+从一个问题开始：系统自动选择研究 Agent，抓取市场数据，并生成结构化的研究报告。
 
 </div>
 
----
+> **免责声明：** 本项目仅用于教育、研究和软件工程实验，不构成投资、税务或法律建议。市场数据可能延迟、不完整或出错，请在使用前自行核验。
 
-You ask a question. The system picks the right agents, pulls free market data, runs analysis in parallel, and returns a structured investment report — no OpenAI key, no Anthropic key.
+## 项目简介
 
-## Quickstart
+Finance Expert Team 将基本面、技术面、市场情绪、风险和组合上下文拆分为多个可组合的 Agent，再由编排器汇总为统一的分析结果。系统优先使用免费数据源，不依赖大语言模型 API 才能运行。
+
+主要能力：
+
+- **单股研究**：基本面、技术面、情绪和风险分析
+- **批量比较**：对观察列表或自定义股票列表进行横向比较
+- **结构化研究**：通过 `research.md` 描述研究目标、股票列表和评判标准
+- **组合记忆**：保存持仓、现金、券商、观察列表和风险偏好
+- **交互式报告**：输出终端文本或 Plotly HTML 仪表板
+- **策略回测与优化**：优化信号权重，并通过 meta-optimization 调整 Agent 阈值
+- **夜间流水线**：一次命令串联权重优化和 Agent 参数优化
+- **安全护栏**：包含运行时限制、合规报告和数据访问限流逻辑
+
+## 快速开始
+
+### 环境要求
+
+- Python 3.11+
+- 建议使用虚拟环境
+- API key 均为可选；系统可使用 `yfinance` 作为基础数据源
 
 ```bash
-git clone https://github.com/sephirx/finance-expert-team.git
+git clone https://github.com/<your-account>/finance-expert-team.git
 cd finance-expert-team
+python -m venv .venv
+source .venv/bin/activate  # Windows: .venv\\Scripts\\activate
 pip install -e .
-python main.py --ticker AAPL --query "Is AAPL a good buy right now?"
 ```
 
-## Usage
+如需配置可选数据源：
 
 ```bash
-# Single ticker
+cp .env.example .env
+# 编辑 .env，填入你自己的 API key
+```
+
+## 使用示例
+
+```bash
+# 单只股票
+python main.py --ticker AAPL --query "Is AAPL a good buy right now?"
 python main.py --ticker NVDA --query "Technical and fundamental outlook" --format html
 
-# Batch analysis
+# 批量研究
 python main.py --batch "AAPL,NVDA,MSFT" --query "谁的估值最低"
 python main.py --batch watchlist --agents fundamental risk
 
-# Research mode (structured config file)
+# 结构化研究
 python main.py --research research.md
 
-# Portfolio
+# 组合记忆
 python main.py --portfolio show
 python main.py --portfolio add AAPL 50 182.50
 python main.py --portfolio watch NVDA
+python main.py --portfolio history
 
-# Optimization — run before sleep
-python main.py --optimize watchlist              # grid search signal weights
-python main.py --meta-optimize                   # tune agent thresholds via Claude loop (20 iters)
-python main.py --overnight watchlist             # weight + meta-param optimization in one command
-python main.py --overnight "AAPL,NVDA" --iterations 50
+# 优化
+python main.py --optimize watchlist
+python main.py --meta-optimize --iterations 20
+python main.py --overnight watchlist
 ```
 
-**Agents:** `fundamental` `technical` `sentiment` `risk` `portfolio` — selected automatically or via `--agents`.
-**Output:** `--format text` (default) · `--format html` (interactive Plotly dashboard) · `--format both`
+输出格式：
 
-## Overnight Pipeline
+- `--format text`：终端中的 Markdown 风格报告（默认）
+- `--format html`：交互式 Plotly 报告
+- `--format both`：同时生成两种格式
 
-`--overnight` chains `parameter_optimizer` and `meta_optimizer` in a single command, designed to run unattended while you sleep.
+## Agent 组成
 
-```
---overnight <tickers>
-  1. parameter_optimizer  — grid/random search over signal weights (backtesting)
-  2. meta_optimizer       — Claude loop tunes agent decision thresholds (20 iters default)
-  3. Saves best config to core/config.py automatically
-```
-
-## Research Mode
-
-Write a `research.md` to define a structured multi-stock research task:
-
-```markdown
-## 研究目标
-对比 NVDA vs AMD 的估值洼地
-
-## 股票列表
-NVDA, AMD
-
-## 使用 Agents
-fundamental, risk
-
-## 评判标准
-PEG ratio < 1 且 ROE > 20%
+```text
+用户问题
+   ↓
+Orchestrator → DataAgent
+   ├─ FundamentalAgent
+   ├─ TechnicalAgent
+   ├─ SentimentAgent
+   ├─ RiskAgent
+   └─ PortfolioAgent
+          ↓
+   ScorecardAgent → ReportAgent
 ```
 
-The system evaluates each ticker against your criteria and outputs PASS/FAIL verdicts.
+可显式选择的 Agent：
 
-## Architecture
+| Agent | 作用 |
+|---|---|
+| `fundamental` | 估值、财务指标、盈利能力 |
+| `technical` | SMA、RSI、MACD 和技术形态 |
+| `sentiment` | 新闻情绪与分析师观点 |
+| `risk` | VaR、Beta、波动率；默认重点运行 |
+| `portfolio` | 结合持仓和风险偏好给出组合上下文 |
 
+未指定 `--agents` 时，系统会根据问题关键词自动路由。
+
+## 数据源与配置
+
+数据获取采用逐级回退策略，主要包括：
+
+1. `yfinance`
+2. Alpha Vantage
+3. Financial Modeling Prep
+4. Stooq
+
+可选配置项见 `.env.example`。不要提交 `.env`、个人持仓数据、缓存、生成报告或其他本地运行产物。
+
+## 开发
+
+```bash
+pip install -e ".[dev]"
+pytest
 ```
-User Query → Orchestrator → DataAgent (free sources, 6h cache)
-                          → FundamentalAgent  (parallel)
-                          → TechnicalAgent    (parallel)
-                          → SentimentAgent    (parallel)
-                          → RiskAgent
-                          → PortfolioAgent
-                          → ScorecardAgent → ReportAgent
+
+新增 Agent 的基本步骤：
+
+1. 在 `agents/` 中创建继承 `BaseAgent` 的模块
+2. 实现 `run(self, ticker, **kwargs) -> dict`
+3. 使用 `self._result(ticker, data_dict)` 返回结果
+4. 在 `agents/orchestrator.py` 注册
+5. 在 `core/intent_router.py` 更新 Agent 路由 schema
+
+## 目录结构
+
+```text
+agents/       各类研究 Agent 与报告生成
+core/         编排、配置、路由、数据标准化和优化
+memory/       组合记忆与持仓数据结构
+regulation/   运行时安全与合规护栏
+strategies/   回测引擎
+optimization/ 优化参数与实验配置
+research.md   结构化研究任务示例
+tests/        性能与回归测试
+main.py       CLI 入口
 ```
 
-Data sources: yfinance → Alpha Vantage → FMP → Stooq (automatic fallback chain).
+## 许可证
 
-## Changelog
-
-- **v1.6** — `--overnight` pipeline: weight optimizer + meta-optimizer in one command; `update_test_set()` syncs test tickers with watchlist; fix `--meta-optimize` default iterations (1→20)
-- **v1.5** — Batch analysis, research.md system, parameter optimizer, MetaOptimizer agent
-- **v1.3** — HTML dashboard, data normalizer, portfolio CLI
-- **v1.2** — Performance test suite, proportional grading
-- **v1.1** — ScorecardAgent, centralized data fetching
-- **v1.0** — Initial release
-
----
-
-<div align="center">
-
-*Not financial advice. For educational and research purposes only.*
-
-</div>
+本项目采用 [MIT License](LICENSE)。第三方数据服务仍受其各自的服务条款、许可和使用限制约束。
